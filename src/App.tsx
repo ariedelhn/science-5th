@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { installAudioUnlock, isSoundOn, setSoundOn, playRight, playWrong, playWin, playSoftDone } from "./sound";
 import { CONCEPTS, LESSONS } from "./concepts";
 import type { Concept, DiagramStep, LessonId } from "./concepts";
 
@@ -314,6 +315,59 @@ export default function App() {
   const [exAns, setExAns] = useState<(string | null)[]>([]);
   const [exModal, setExModal] = useState<ExamModal>("none");
   const [showRight, setShowRight] = useState<boolean>(false);
+  const [soundOn, setSound] = useState<boolean>(() => isSoundOn());
+
+  useEffect(() => {
+    installAudioUnlock();
+  }, []);
+
+  const toggleSound = () => {
+    const on = !soundOn;
+    setSoundOn(on);
+    setSound(on);
+  };
+
+  const soundToggle = (
+    <button
+      type="button"
+      className="sci-sound-btn"
+      data-sound-toggle={soundOn ? "on" : "off"}
+      onClick={toggleSound}
+      aria-label={soundOn ? "Mute sounds" : "Unmute sounds"}
+      aria-pressed={!soundOn}
+      title={soundOn ? "Sound on" : "Sound off"}
+      style={{
+        width: 40,
+        height: 40,
+        borderRadius: 12,
+        border: "2px solid " + (soundOn ? "#D9CBFA" : "#E2D9F0"),
+        borderBottom: "4px solid " + (soundOn ? "#C3AEEF" : "#D2C6E6"),
+        background: soundOn ? "#FFFFFF" : "#EFEAF7",
+        color: soundOn ? PURPLE : "#9A90AD",
+        display: "inline-flex",
+        alignItems: "center",
+        justifyContent: "center",
+        cursor: "pointer",
+        padding: 0,
+        flexShrink: 0,
+      }}
+    >
+      <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M4 9.5 V14.5 H7.5 L12.5 18.5 V5.5 L7.5 9.5 Z" fill="currentColor" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" />
+        {soundOn ? (
+          <g fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+            <path d="M15.5 9 Q17 12 15.5 15" />
+            <path d="M18 6.8 Q21 12 18 17.2" />
+          </g>
+        ) : (
+          <g fill="none" stroke="#E5484D" strokeWidth="2.2" strokeLinecap="round">
+            <path d="M16 9.5 L21 14.5" />
+            <path d="M21 9.5 L16 14.5" />
+          </g>
+        )}
+      </svg>
+    </button>
+  );
 
   useEffect(() => {
     try {
@@ -346,6 +400,9 @@ export default function App() {
       }
     });
     setSaved({ ...saved, xp: saved.xp + EXAM_XP, misses, mastery });
+    const correct = exam.filter((q: ExamQ, i: number) => exAns[i] === q.a).length;
+    if (Math.round((correct / exam.length) * 100) >= 70) playWin();
+    else playSoftDone();
     setExModal("none");
     setScreen("examEnd");
     window.scrollTo(0, 0);
@@ -394,6 +451,7 @@ export default function App() {
     const cur = m(c.id);
     if (opt === item.a) {
       const s = streak + 1;
+      playRight(s);
       setStreak(s);
       if (s > bestStreak) setBestStreak(s);
       setRight(right + 1);
@@ -405,6 +463,7 @@ export default function App() {
       if (nm >= 4) delete misses[c.id];
       setSaved({ ...saved, xp: saved.xp + pts, mastery: { ...saved.mastery, [c.id]: nm }, misses });
     } else {
+      playWrong();
       setStreak(0);
       setWrong(wrong + 1);
       setCheer(OOPS[Math.floor(Math.random() * OOPS.length)]);
@@ -424,6 +483,7 @@ export default function App() {
 
   const next = () => {
     if (idx + 1 >= queue.length) {
+      playWin();
       setScreen("end");
       window.scrollTo(0, 0);
       return;
@@ -474,7 +534,10 @@ export default function App() {
         <div className="sci-inner sci-inner-home" style={inner}>
           <div className="sci-topbar" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontWeight: 800 }}>
             <span style={{ color: PURPLE }}>5th Grade Science</span>
-            <span style={{ background: "#FFF4CC", color: "#B07D00", padding: "6px 12px", borderRadius: 999 }}>★ {saved.xp} XP</span>
+            <span style={{ display: "flex", alignItems: "center", gap: 10 }}>
+              <span style={{ background: "#FFF4CC", color: "#B07D00", padding: "6px 12px", borderRadius: 999 }}>★ {saved.xp} XP</span>
+              {soundToggle}
+            </span>
           </div>
           <div className="sci-hero" style={{ display: "flex", alignItems: "center", gap: 12, margin: "14px 0 18px" }}>
             <div className="sci-hero-mascot" style={{ animation: "bob 2.4s ease-in-out infinite", flexShrink: 0 }}>
@@ -618,7 +681,10 @@ export default function App() {
               <span style={{ fontWeight: 900, fontSize: 18, color: PURPLE }}>
                 Question {exIdx + 1} of {exam.length}
               </span>
-              <span style={{ fontWeight: 800, fontSize: 13, background: YELLOW, color: INK, padding: "4px 10px", borderRadius: 999 }}>Exam Mode</span>
+              <span style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                <span style={{ fontWeight: 800, fontSize: 13, background: YELLOW, color: INK, padding: "4px 10px", borderRadius: 999 }}>Exam Mode</span>
+                {soundToggle}
+              </span>
             </div>
 
             <div style={{ display: "flex", alignItems: "flex-end", gap: 10, margin: "10px 0 16px" }}>
@@ -903,6 +969,7 @@ export default function App() {
             <div style={{ width: Math.max(4, progress * 100) + "%", height: "100%", background: GREEN, borderRadius: 999, transition: "width 400ms ease" }} />
           </div>
           <span style={{ fontWeight: 900, color: "#FF9600", minWidth: 44, textAlign: "right" }}>{streak > 0 ? "🔥 " + streak : ""}</span>
+          {soundToggle}
         </div>
 
         <div style={{ display: "flex", alignItems: "center", gap: 10, margin: "16px 0 10px", flexWrap: "wrap" }}>
